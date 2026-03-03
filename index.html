@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D Elephant - Smooth Knee Movement</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #a8b087; font-family: 'Helvetica Neue', Arial, sans-serif; touch-action: none; }
+        
+        /* UI Layer */
+        #ui-layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .panel {
+            pointer-events: auto;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 40px 20px;
+            border-radius: 30px;
+            box-shadow: 0 15px 45px rgba(0,0,0,0.2);
+            text-align: center;
+            color: #2e3b23;
+            backdrop-filter: blur(10px);
+            max-width: 550px;
+            width: 90%;
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            max-height: 90vh;
+            display: flex;
+            flex-direction: column;
+            box-sizing: border-box;
+        }
+
+        @media (min-width: 480px) {
+            .panel { padding: 40px; }
+        }
+
+        input[type="text"] {
+            width: 100%;
+            padding: 15px;
+            margin: 10px 0 25px 0;
+            border-radius: 15px;
+            border: 2px solid #a8b087;
+            font-size: 18px;
+            text-align: center;
+            box-sizing: border-box;
+            outline: none;
+        }
+
+        .logo-container {
+            margin-bottom: 20px;
+            animation: float 4s ease-in-out infinite;
+            display: flex;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+
+        .logo-svg {
+            width: 100%;
+            height: auto;
+            max-width: 500px;
+            filter: drop-shadow(0 5px 15px rgba(0,0,0,0.1));
+        }
+
+        #overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.4);
+            z-index: 20;
+            pointer-events: auto;
+        }
+
+        #game-stats {
+            position: absolute;
+            top: 20px;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 12px;
+            padding: 0 30px;
+            box-sizing: border-box;
+            pointer-events: none;
+        }
+
+        .stat-box {
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px 20px;
+            border-radius: 40px;
+            border: 2px solid #d4af37;
+            font-size: 20px;
+            font-weight: bold;
+            color: #fff;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            pointer-events: none;
+        }
+
+        #restart-btn-ingame {
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            pointer-events: auto;
+            backdrop-filter: blur(5px);
+            transition: all 0.2s;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        #minimap-container {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 180px;
+            height: 180px;
+            border: 4px solid rgba(255, 255, 255, 0.9);
+            border-radius: 50%;
+            overflow: hidden;
+            background: transparent;
+            box-shadow: 0 0 25px rgba(0,0,0,0.6);
+            pointer-events: none;
+            z-index: 5;
+            box-sizing: border-box;
+        }
+
+        #joystick-container {
+            position: absolute;
+            width: 120px;
+            height: 120px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 50%;
+            backdrop-filter: blur(5px);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            pointer-events: none;
+            display: none;
+            transform: translate(-50%, -50%);
+            z-index: 50;
+        }
+
+        #joystick-knob {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 50px;
+            height: 50px;
+            background: rgba(255, 255, 255, 0.6);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+
+        #big-countdown {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 200px;
+            font-weight: 900;
+            color: rgba(255, 215, 0, 0.4);
+            pointer-events: none;
+            z-index: 15;
+        }
+
+        .button-group {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-top: 15px;
+            width: 100%;
+        }
+
+        .button-row {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            width: 100%;
+        }
+
+        button {
+            background: linear-gradient(135deg, #4a5d23 0%, #1a2412 100%);
+            color: white;
+            border: none;
+            padding: 14px 15px;
+            font-size: 16px;
+            border-radius: 40px;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            font-weight: bold;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            pointer-events: auto;
+            flex: 1;
+            min-width: 130px;
+            white-space: nowrap;
+        }
+
+        button.primary {
+            padding: 18px 20px;
+            font-size: 20px;
+            flex: none;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        button.secondary {
+            background: linear-gradient(135deg, #7a8a94 0%, #3e484f 100%);
+        }
+
+        button.tertiary {
+            background: linear-gradient(135deg, #d4af37 0%, #aa8b2c 100%);
+            color: #2e3b23;
+        }
+
+        .history-container {
+            flex-grow: 1;
+            overflow-y: auto;
+            text-align: left;
+            margin-bottom: 20px;
+            padding-right: 10px;
+            min-height: 150px;
+        }
+
+        .hidden { display: none !important; }
+
+        .tab-buttons {
+            display: flex;
+            margin-bottom: 15px;
+            gap: 5px;
+        }
+        .tab-btn {
+            background: #e0e5d5;
+            color: #4a5d23;
+            flex: 1;
+            padding: 10px;
+            font-size: 14px;
+            border-radius: 10px;
+            box-shadow: none;
+        }
+        .tab-btn.active {
+            background: #4a5d23;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div id="ui-layer">
+        <div id="game-stats" class="hidden">
+            <div class="stat-box">TIME: <span id="timer">60</span>s</div>
+            <button id="restart-btn-ingame" onclick="confirmRestart()">Restart</button>
+            <div class="stat-box">SCORE: <span id="score">0</span></div>
+        </div>
+
+        <div id="joystick-container">
+            <div id="joystick-knob"></div>
+        </div>
+
+        <div id="minimap-container" class="hidden"></div>
+        <div id="big-countdown" class="hidden"></div>
+
+        <div id="overlay">
+            <div id="name-screen" class="panel hidden">
+                <div class="logo-container">
+                    <h2 style="color: #4a5d23; margin: 0;">ゾウさんの名前</h2>
+                </div>
+                <input type="text" id="username-input" placeholder="ここに入力..." maxlength="12">
+                <button class="primary" onclick="confirmUsername()">この名前で決定！</button>
+            </div>
+
+            <div id="start-screen" class="panel">
+                <div class="logo-container">
+                    <svg class="logo-svg" viewBox="0 0 500 150" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                            <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" style="stop-color:#ffdf70;stop-opacity:1" />
+                                <stop offset="50%" style="stop-color:#d4af37;stop-opacity:1" />
+                                <stop offset="100%" style="stop-color:#8a6d1d;stop-opacity:1" />
+                            </linearGradient>
+                        </defs>
+                        <g transform="translate(115, 45)">
+                            <text x="0" y="0" font-family="Verdana, Geneva, sans-serif" font-size="28" fill="#2e3b23" font-weight="900" letter-spacing="8">SAVANNA</text>
+                            <text x="185" y="2" font-size="28">🐘</text>
+                        </g>
+                        <text x="250" y="125" font-family="Impact, Charcoal, sans-serif" font-size="78" fill="url(#goldGrad)" font-weight="900" text-anchor="middle" letter-spacing="4">DESTRUCTION</text>
+                    </svg>
+                </div>
+                <p style="font-weight: bold; font-size: 20px; margin-top: 0; line-height: 1.4;">
+                    こんにちは、<br>
+                    <span id="display-username" style="color:#d4af37; font-size: 24px;">プレイヤー</span> さん！
+                </p>
+                <div class="button-group">
+                    <button class="primary" onclick="startGame()">冒険をはじめる</button>
+                    <div class="button-row">
+                        <button class="tertiary" onclick="showRecords()">記録を見る</button>
+                        <button class="secondary" onclick="changeUsername()">名前を変える</button>
+                    </div>
+                    <button class="secondary" style="flex:none; width:100%" onclick="enterViewMode()">ゾウを愛でる</button>
+                </div>
+            </div>
+
+            <div id="result-screen" class="panel hidden">
+                <h2 style="color: #d4af37; font-size: 24px; margin-bottom: 5px; letter-spacing: 4px;">MISSION COMPLETE</h2>
+                <div style="background: #f0f4e8; padding: 25px; border-radius: 20px; margin: 15px 0;">
+                    <p style="margin: 0; color: #666;">Total Destruction Score</p>
+                    <h2 style="font-size: 64px; margin: 5px 0; color: #4a5d23;"><span id="final-score">0</span></h2>
+                </div>
+                <div class="button-group">
+                    <button class="primary" onclick="resetGame()">再出撃する！</button>
+                    <div class="button-row">
+                        <button class="tertiary" onclick="showRecords()">記録を見る</button>
+                        <button class="secondary" onclick="enterViewMode()">ゾウを愛でる</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="record-screen" class="panel hidden">
+                <h2 style="color: #d4af37; font-size: 24px; margin-bottom: 5px; letter-spacing: 4px;">RECORDS</h2>
+                <div class="tab-buttons">
+                    <button id="tab-local" class="tab-btn active" onclick="switchTab('local')">じぶんの記録</button>
+                    <button id="tab-global" class="tab-btn" onclick="switchTab('global')">世界ランキング</button>
+                </div>
+                <div id="local-record-view">
+                    <div style="background: #f0f4e8; padding: 15px; border-radius: 20px; margin: 15px 0; flex-shrink: 0;">
+                        <p style="margin: 0; color: #666; font-weight: bold;">🏆 歴代最高記録</p>
+                        <h2 style="font-size: 48px; margin: 5px 0; color: #d4af37;"><span id="high-score-display">0</span></h2>
+                    </div>
+                    <div class="history-container">
+                        <ul id="history-list" style="list-style: none; padding: 0; margin: 0;"></ul>
+                    </div>
+                </div>
+                <div id="global-record-view" class="hidden">
+                    <div class="history-container">
+                        <ul id="global-list" style="list-style: none; padding: 0; margin: 0;"></ul>
+                    </div>
+                </div>
+                <button class="secondary" style="margin-top: auto; flex: none; width: 100%; padding: 18px 20px;" onclick="hideRecords()">戻る</button>
+            </div>
+        </div>
+
+        <button id="exit-view-mode" class="hidden" style="position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); z-index: 100; min-width: 200px; padding: 15px 30px;" onclick="exitViewMode()">メニューにもどる</button>
+    </div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.module.min.js",
+                "three/examples/jsm/controls/OrbitControls": "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/jsm/controls/OrbitControls.js",
+                "firebase/app": "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js",
+                "firebase/auth": "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js",
+                "firebase/firestore": "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls';
+        import { initializeApp } from 'firebase/app';
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'firebase/auth';
+        import { getFirestore, collection, addDoc, getDocs, query, orderBy, limit, serverTimestamp } from 'firebase/firestore';
+
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        let user = null;
+        const initAuth = async () => {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (error) {}
+        };
+        onAuthStateChanged(auth, (u) => { user = u; });
+        initAuth();
+
+        let currentUsername = localStorage.getItem('elephant_user_name') || "";
+        let scoreHistory = JSON.parse(localStorage.getItem('elephant_scores') || "[]");
+        let highScore = localStorage.getItem('elephant_high_score') || 0;
+
+        function checkUser() {
+            if (!currentUsername) {
+                document.getElementById('start-screen').classList.add('hidden');
+                document.getElementById('name-screen').classList.remove('hidden');
+            } else {
+                document.getElementById('display-username').innerText = currentUsername;
+            }
+        }
+
+        window.confirmUsername = () => {
+            const input = document.getElementById('username-input').value.trim();
+            if (!input) return;
+            currentUsername = input;
+            localStorage.setItem('elephant_user_name', currentUsername);
+            document.getElementById('display-username').innerText = currentUsername;
+            document.getElementById('name-screen').classList.add('hidden');
+            document.getElementById('start-screen').classList.remove('hidden');
+        };
+
+        window.changeUsername = () => {
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('name-screen').classList.remove('hidden');
+        };
+
+        window.confirmRestart = () => {
+            resetGame();
+        };
+
+        let currentScreen = 'start'; 
+        let scene, camera, renderer, elephant, controls, dirLight, ambientLight, mapCamera, playerMarker;
+        let trunkSegments = [], tailSegments = [], legGroups = [], eyes = [], earL, earR;
+        let particles = [], obstacles = [], footprints = [], zebras = [], ponds = [];
+        let score = 0, timeLeft = 60, gameActive = false, viewMode = false, timerInterval;
+        
+        const keys = { w: false, s: false, a: false, d: false, ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false };
+        let moveSpeed = 0, rotationSpeed = 0, walkTime = 0, lastStepPhase = 0;
+
+        let joystickActive = false;
+        let joystickValues = { x: 0, y: 0 };
+        let joystickOrigin = { x: 0, y: 0 };
+        let activeTouchId = null;
+
+        const LEG_ROOT_Y = 0.5; 
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        let audioCtx = null;
+
+        let sharedDustGeo, sharedDebrisGeo, footprintGeo, footprintMat;
+        let obstacleMats = {};
+
+        function playSound(type) {
+            try {
+                if (!audioCtx) audioCtx = new AudioCtx();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                if (type === 'step') {
+                    osc.type = 'sine'; osc.frequency.setValueAtTime(100, audioCtx.currentTime); 
+                    gain.gain.setValueAtTime(0, audioCtx.currentTime); gain.gain.linearRampToValueAtTime(0.5, audioCtx.currentTime + 0.02); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+                } else if (type === 'hit') {
+                    osc.type = 'sine'; osc.frequency.setValueAtTime(120, audioCtx.currentTime);
+                    gain.gain.setValueAtTime(0.8, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+                }
+                osc.connect(gain); gain.connect(audioCtx.destination); osc.start(); osc.stop(audioCtx.currentTime + 0.5);
+            } catch(e) {}
+        }
+
+        function init() {
+            scene = new THREE.Scene(); scene.background = new THREE.Color(0xa8b087); scene.fog = new THREE.Fog(0xa8b087, 50, 250);
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000); camera.position.set(20, 10, 20);
+            
+            const mapSize = 70;
+            mapCamera = new THREE.OrthographicCamera(-mapSize, mapSize, mapSize, -mapSize, 1, 500);
+            mapCamera.position.set(0, 100, 0);
+            mapCamera.lookAt(0, 0, 0);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.autoClear = false;
+            document.body.appendChild(renderer.domElement);
+
+            controls = new OrbitControls(camera, renderer.domElement); 
+            controls.enableDamping = true;
+            
+            ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+            
+            dirLight = new THREE.DirectionalLight(0xfff5e1, 0.9); 
+            dirLight.position.set(30, 60, 30); 
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 1024; dirLight.shadow.mapSize.height = 1024;
+            dirLight.shadow.bias = -0.0005;
+            scene.add(dirLight); scene.add(dirLight.target);
+
+            const groundGeo = new THREE.CircleGeometry(500, 64);
+            const groundMat = new THREE.MeshStandardMaterial({ color: 0x7a8a4f });
+            const ground = new THREE.Mesh(groundGeo, groundMat); ground.rotation.x = -Math.PI / 2; ground.position.y = -2.5; 
+            ground.receiveShadow = true; scene.add(ground);
+
+            sharedDustGeo = new THREE.SphereGeometry(1, 8, 8);
+            sharedDebrisGeo = new THREE.BoxGeometry(1, 1, 1);
+            footprintGeo = new THREE.CircleGeometry(0.7, 16); footprintMat = new THREE.MeshBasicMaterial({ color: 0x3d4a26, transparent: true, opacity: 0.6, depthWrite: false });
+
+            createElephant();
+            createEnvironment();
+            createMinimapMarker();
+            checkUser(); 
+            initTouchControls();
+
+            window.addEventListener('keydown', (e) => { if(keys.hasOwnProperty(e.key)) keys[e.key] = true; });
+            window.addEventListener('keyup', (e) => { if(keys.hasOwnProperty(e.key)) keys[e.key] = false; });
+            window.addEventListener('resize', onWindowResize);
+            animate();
+        }
+
+        function initTouchControls() {
+            const container = document.getElementById('joystick-container');
+            const knob = document.getElementById('joystick-knob');
+            
+            window.addEventListener('touchstart', (e) => {
+                if (!gameActive) return;
+                for (let i = 0; i < e.changedTouches.length; i++) {
+                    const touch = e.changedTouches[i];
+                    if (touch.clientX < window.innerWidth / 2 && !joystickActive) {
+                        e.stopPropagation(); 
+                        joystickActive = true;
+                        activeTouchId = touch.identifier;
+                        joystickOrigin = { x: touch.clientX, y: touch.clientY };
+                        container.style.display = 'block';
+                        container.style.left = joystickOrigin.x + 'px';
+                        container.style.top = joystickOrigin.y + 'px';
+                        knob.style.left = '50%';
+                        knob.style.top = '50%';
+                        joystickValues = { x: 0, y: 0 };
+                        controls.enabled = false;
+                    }
+                }
+            }, { passive: false });
+
+            window.addEventListener('touchmove', (e) => {
+                if (!joystickActive) return;
+                const touch = Array.from(e.touches).find(t => t.identifier === activeTouchId);
+                if (touch) {
+                    e.stopPropagation();
+                    let dx = touch.clientX - joystickOrigin.x;
+                    let dy = touch.clientY - joystickOrigin.y;
+                    const maxDist = 60;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist > maxDist) { dx = (dx / dist) * maxDist; dy = (dy / dist) * maxDist; }
+                    knob.style.left = `calc(50% + ${dx}px)`;
+                    knob.style.top = `calc(50% + ${dy}px)`;
+                    joystickValues.x = dx / maxDist;
+                    joystickValues.y = dy / maxDist;
+                }
+            }, { passive: false });
+
+            window.addEventListener('touchend', (e) => {
+                const touch = Array.from(e.changedTouches).find(t => t.identifier === activeTouchId);
+                if (touch) {
+                    joystickActive = false;
+                    activeTouchId = null;
+                    container.style.display = 'none';
+                    joystickValues = { x: 0, y: 0 };
+                    controls.enabled = true;
+                }
+                if (e.touches.length === 0) { controls.enabled = true; }
+            }, { passive: false });
+        }
+
+        function createMinimapMarker() {
+            const markerShape = new THREE.Shape();
+            markerShape.moveTo(0, 5); markerShape.lineTo(-3.5, -3.5); markerShape.lineTo(0, -1); markerShape.lineTo(3.5, -3.5); markerShape.lineTo(0, 5);
+            const markerGeo = new THREE.ShapeGeometry(markerShape);
+            const markerMat = new THREE.MeshBasicMaterial({ color: 0xffff00, depthTest: false, depthWrite: false });
+            playerMarker = new THREE.Mesh(markerGeo, markerMat);
+            playerMarker.rotation.x = -Math.PI / 2; 
+            playerMarker.visible = false; 
+            scene.add(playerMarker);
+        }
+
+        function createElephant() {
+            elephant = new THREE.Group(); scene.add(elephant);
+            const material = new THREE.MeshStandardMaterial({ color: 0x7a8a94, roughness: 0.8 });
+            const body = new THREE.Mesh(new THREE.SphereGeometry(3.2, 32, 32), material); body.scale.set(1.3, 0.95, 0.75); body.position.set(-0.5, 1.5, 0); 
+            body.castShadow = true; body.receiveShadow = true; elephant.add(body);
+            
+            const headGroup = new THREE.Group(); headGroup.position.set(3.5, 2.9, 0); elephant.add(headGroup);
+            const headMain = new THREE.Mesh(new THREE.SphereGeometry(1.8, 20, 20), material); headMain.castShadow = true; headMain.receiveShadow = true; headGroup.add(headMain);
+            
+            const eyeMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
+            [1, -1].forEach(z => {
+                const eyeAnchor = new THREE.Group(); eyeAnchor.position.set(1.1, 0.3, z * 1.35);
+                const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), eyeMat);
+                eyeAnchor.add(pupil); headGroup.add(eyeAnchor); eyes.push(eyeAnchor);
+            });
+
+            let pNode = new THREE.Group(); pNode.position.set(1.2, -0.4, 0); headGroup.add(pNode);
+            for (let i = 0; i < 15; i++) {
+                const r = 0.55 * Math.pow(0.9, i); 
+                const seg = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.8, r, 0.5, 12), material);
+                seg.rotation.z = Math.PI / 2; seg.position.x = 0.25; seg.castShadow = true; seg.receiveShadow = true;
+                const next = new THREE.Group(); next.position.x = 0.45; pNode.add(seg); pNode.add(next); trunkSegments.push(pNode); pNode = next;
+            }
+
+            const earShape = new THREE.Shape(); earShape.moveTo(0, 0); earShape.bezierCurveTo(0.5, 1.5, 2.8, 2, 2.8, 0.2); earShape.bezierCurveTo(2.8, -1.8, 0.8, -2.5, 0, -1);
+            const earGeo = new THREE.ExtrudeGeometry(earShape, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.02 });
+            earL = new THREE.Group(); earL.position.set(-0.5, 0.3, 1.4); const lMesh = new THREE.Mesh(earGeo, material); lMesh.castShadow = true; earL.add(lMesh); headGroup.add(earL);
+            earR = new THREE.Group(); earR.position.set(-0.5, 0.3, -1.4); const rMesh = new THREE.Mesh(earGeo, material); rMesh.scale.z = -1; rMesh.castShadow = true; earR.add(rMesh); headGroup.add(earR);
+            const tuskMat = new THREE.MeshStandardMaterial({ color: 0xf5f5dc });
+            [0.6, -0.6].forEach(z => {
+                const b = new THREE.Group(); b.position.set(1.2, -0.6, z); headGroup.add(b); let cur = b;
+                for(let i=0; i<8; i++) {
+                    const r = 0.18 * Math.pow(0.8, i);
+                    const s = new THREE.Mesh(new THREE.CylinderGeometry(r*0.8, r, 0.5, 8), tuskMat); s.rotation.z = Math.PI/2; s.position.x = 0.25; s.castShadow = true;
+                    const n = new THREE.Group(); n.position.x = 0.45; cur.add(s); cur.add(n); cur = n;
+                }
+            });
+            const legPositions = [{ x: -1.8, z: 1.3 }, { x: 1.5, z: 1.3 }, { x: -1.8, z: -1.3 }, { x: 1.5, z: -1.3 }];
+            legPositions.forEach((pos, idx) => {
+                const root = new THREE.Group(); root.position.set(pos.x, LEG_ROOT_Y, pos.z);
+                const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.65, 1.95, 16), material); thigh.position.y = -1.95 / 2; root.add(thigh);
+                const knee = new THREE.Group(); knee.position.y = -1.95; root.add(knee);
+                const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.6, 1.95, 16), material); shin.position.y = -1.95 / 2; knee.add(shin);
+                const ankle = new THREE.Group(); ankle.position.y = -1.95; knee.add(ankle); 
+                const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.75, 0.5, 16), material); foot.position.y = -0.5 / 2; ankle.add(foot);
+                elephant.add(root); legGroups.push({ root, knee, ankle, index: idx, wasLifted: false });
+            });
+            const tailRoot = new THREE.Group(); tailRoot.position.set(-3.8, 2.2, 0); tailRoot.rotation.z = -0.5; elephant.add(tailRoot);
+            let tNode = tailRoot;
+            for (let i = 0; i < 8; i++) {
+                const r = 0.12 * (1 - i / 10);
+                const tSeg = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.8, r, 0.5, 8), material); tSeg.position.y = -0.25; tNode.add(tSeg);
+                const tNext = new THREE.Group(); tNext.position.y = -0.45; tNode.add(tNext); tailSegments.push(tNode); tNode = tNext;
+            }
+        }
+
+        function createEnvironment() {
+            obstacles.forEach(obs => scene.remove(obs.group)); obstacles = [];
+            zebras.forEach(z => scene.remove(z.group)); zebras = [];
+            ponds.forEach(p => scene.remove(p.mesh)); ponds = [];
+            const pondMat = new THREE.MeshStandardMaterial({ color: 0x4fc3f7, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.8 });
+            for (let i = 0; i < 15; i++) {
+                const pr = 12 + Math.random() * 15; const px = (Math.random() - 0.5) * 450, pz = (Math.random() - 0.5) * 450;
+                if (Math.sqrt(px * px + pz * pz) < 30) { i--; continue; } 
+                const pondGeo = new THREE.CircleGeometry(pr, 32); const pondMesh = new THREE.Mesh(pondGeo, pondMat);
+                pondMesh.rotation.x = -Math.PI / 2; pondMesh.position.set(px, -2.49, pz); scene.add(pondMesh); ponds.push({ mesh: pondMesh, x: px, z: pz, radius: pr });
+            }
+            for (let i = 0; i < 100; i++) {
+                const angle = Math.random() * Math.PI * 2, dist = 45 + Math.random() * 300;
+                const tx = Math.cos(angle) * dist, tz = Math.sin(angle) * dist;
+                if (ponds.some(p => Math.sqrt((tx-p.x)**2+(tz-p.z)**2) < 2+p.radius)) continue;
+                const tree = new THREE.Group(); tree.position.set(tx, -2.5, tz);
+                const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.2, 8, 8), new THREE.MeshStandardMaterial({ color: 0x4d3319 })); trunk.position.y = 4; trunk.castShadow = true; tree.add(trunk);
+                const leaves = new THREE.Mesh(new THREE.CylinderGeometry(8, 6, 2, 8), new THREE.MeshStandardMaterial({ color: 0x4a5d23 })); leaves.position.y = 8; leaves.castShadow = true; tree.add(leaves);
+                scene.add(tree); obstacles.push({ group: tree, x: tx, z: tz, radius: 2.2, type: 'tree', color: 0x4a5d23 });
+            }
+            const rockMat = new THREE.MeshStandardMaterial({ color: 0x8d7f70, roughness: 0.9 });
+            for (let i = 0; i < 150; i++) {
+                const rockSize = 1.5 + Math.random() * 4; const rx = (Math.random()-0.5) * 400, rz = (Math.random()-0.5) * 400;
+                if(Math.sqrt(rx*rx+rz*rz) < 30 || ponds.some(p => Math.sqrt((rx-p.x)**2+(rz-p.z)**2) < rockSize+p.radius)) continue;
+                const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rockSize, 0), rockMat); rock.position.set(rx, -2.5 + rockSize * 0.5, rz); rock.castShadow = true; scene.add(rock);
+                obstacles.push({ group: rock, x: rx, z: rz, radius: rockSize * 0.9, type: 'rock', color: 0x8d7f70 });
+            }
+            for (let i = 0; i < 20; i++) {
+                const rx = (Math.random() - 0.5) * 350, rz = (Math.random() - 0.5) * 350;
+                if(Math.sqrt(rx*rx + rz*rz) < 30 || ponds.some(p => Math.sqrt((rx-p.x)**2+(rz-p.z)**2) < 5.0+p.radius)) { i--; continue; }
+                const z = createZebra(); z.group.position.set(rx, -2.5, rz); z.group.rotation.y = z.targetAngle; scene.add(z.group); zebras.push(z);
+            }
+        }
+
+        window.startGame = () => {
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.add('hidden');
+            document.getElementById('overlay').classList.add('hidden');
+            document.getElementById('game-stats').classList.remove('hidden');
+            document.getElementById('minimap-container').classList.remove('hidden');
+            currentScreen = 'game'; score = 0; timeLeft = 60; updateUI(); gameActive = true;
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                timeLeft--; updateUI();
+                if (timeLeft <= 5 && timeLeft > 0) {
+                    const bc = document.getElementById('big-countdown'); bc.innerText = timeLeft; bc.classList.remove('hidden');
+                } else if (timeLeft <= 0) endGame();
+            }, 1000);
+        };
+
+        function endGame() {
+            gameActive = false; clearInterval(timerInterval); currentScreen = 'result';
+            saveRecord(score);
+            document.getElementById('final-score').innerText = score;
+            document.getElementById('result-screen').classList.remove('hidden');
+            document.getElementById('overlay').classList.remove('hidden');
+            document.getElementById('game-stats').classList.add('hidden');
+            document.getElementById('minimap-container').classList.add('hidden');
+            document.getElementById('big-countdown').classList.add('hidden');
+            document.getElementById('joystick-container').style.display = 'none';
+            controls.enabled = true; 
+        }
+
+        window.resetGame = () => { elephant.position.set(0, 1, 0); elephant.rotation.set(0, 0, 0); createEnvironment(); window.startGame(); };
+        
+        async function saveRecord(finalScore) {
+            const now = new Date(); const timeString = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            scoreHistory.push({ name: currentUsername, score: finalScore, time: timeString });
+            if (finalScore > highScore) { highScore = finalScore; localStorage.setItem('elephant_high_score', highScore); }
+            localStorage.setItem('elephant_scores', JSON.stringify(scoreHistory));
+            if (user) {
+                try {
+                    await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'scores'), {
+                        name: currentUsername, score: finalScore, userId: user.uid, timestamp: serverTimestamp()
+                    });
+                } catch (e) {}
+            }
+        }
+
+        window.showRecords = () => {
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.add('hidden');
+            document.getElementById('record-screen').classList.remove('hidden');
+            document.getElementById('overlay').classList.remove('hidden');
+            switchTab('local');
+        };
+
+        window.switchTab = async (type) => {
+            const btnLocal = document.getElementById('tab-local'), btnGlobal = document.getElementById('tab-global');
+            const viewLocal = document.getElementById('local-record-view'), viewGlobal = document.getElementById('global-record-view');
+            if (type === 'local') {
+                btnLocal.classList.add('active'); btnGlobal.classList.remove('active');
+                viewLocal.classList.remove('hidden'); viewGlobal.classList.add('hidden');
+                updateLocalRecordUI();
+            } else {
+                btnLocal.classList.remove('active'); btnGlobal.classList.add('active');
+                viewLocal.classList.add('hidden'); viewGlobal.classList.remove('hidden');
+                await updateGlobalRecordUI();
+            }
+        };
+
+        window.hideRecords = () => {
+            document.getElementById('record-screen').classList.add('hidden');
+            if (currentScreen === 'result') document.getElementById('result-screen').classList.remove('hidden');
+            else document.getElementById('start-screen').classList.remove('hidden');
+        };
+
+        function updateLocalRecordUI() {
+            document.getElementById('high-score-display').innerText = highScore;
+            const list = document.getElementById('history-list'); list.innerHTML = ''; 
+            [...scoreHistory].reverse().forEach(record => {
+                const li = document.createElement('li'); li.style.padding = '12px 10px'; li.style.borderBottom = '1px solid #e0e5d5';
+                li.style.display = 'flex'; li.style.justifyContent = 'space-between'; li.style.alignItems = 'center';
+                li.innerHTML = `<div><div style="color:#2e3b23;font-weight:bold;font-size:14px;">${record.name} の戦果</div><div style="color:#888;font-size:12px;">${record.time}</div></div><div style="font-weight:900;color:#4a5d23;font-size:24px;">${record.score}</div>`;
+                list.appendChild(li);
+            });
+        }
+
+        async function updateGlobalRecordUI() {
+            const list = document.getElementById('global-list');
+            list.innerHTML = '<li style="text-align:center; padding: 20px; color: #888;">ランキング取得中...</li>';
+            if (!user) return;
+            try {
+                const q = query(collection(db, 'artifacts', appId, 'public', 'data', 'scores'), orderBy('score', 'desc'), limit(10));
+                const querySnapshot = await getDocs(q); list.innerHTML = '';
+                if (querySnapshot.empty) { list.innerHTML = '<li>記録なし</li>'; return; }
+                let rank = 1;
+                querySnapshot.forEach((doc) => {
+                    const data = doc.data(); const li = document.createElement('li');
+                    li.style.padding = '12px 10px'; li.style.borderBottom = '1px solid #e0e5d5'; li.style.display = 'flex'; li.style.alignItems = 'center';
+                    li.innerHTML = `<div style="width: 40px; font-weight: 900; color: #4a5d23; font-size: 20px;">#${rank}</div><div style="flex: 1;"><div style="color:#2e3b23;font-weight:bold;font-size:14px;">${data.name}</div></div><div style="font-weight:900;color:#4a5d23;font-size:24px;">${data.score}</div>`;
+                    list.appendChild(li); rank++;
+                });
+            } catch (e) { list.innerHTML = '<li>読み込みエラー</li>'; }
+        }
+
+        function updateUI() { document.getElementById('score').innerText = score; document.getElementById('timer').innerText = timeLeft; }
+
+        function handleCollision() {
+            if (!gameActive) return;
+            const currentPos = elephant.position;
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                const obs = obstacles[i];
+                if (Math.sqrt((currentPos.x-obs.x)**2 + (currentPos.z-obs.z)**2) < 3.5 + obs.radius) {
+                    playSound('hit'); explode(obs.x, 0, obs.z, obs.color);
+                    scene.remove(obs.group); obstacles.splice(i, 1);
+                    score += 1; updateUI();
+                }
+            }
+            zebras.forEach(z => {
+                if(!z.isHit) {
+                    const dx = currentPos.x - z.group.position.x, dz = currentPos.z - z.group.position.z;
+                    if(Math.sqrt(dx*dx + dz*dz) < 4.5 * (z.scale || 1.0)) {
+                        z.isHit = true; z.speed = 0; z.vel = new THREE.Vector3(dx * -0.2, 0.5, dz * -0.2);
+                        score += 4; updateUI(); z.materials.forEach(m => { m.transparent = true; });
+                    }
+                }
+            });
+        }
+
+        function explode(x, y, z, color) {
+            if (!obstacleMats[color]) obstacleMats[color] = new THREE.MeshStandardMaterial({ color: color });
+            const mat = obstacleMats[color];
+            for (let i = 0; i < 12; i++) {
+                const size = 0.2 + Math.random() * 0.6; const p = new THREE.Mesh(sharedDebrisGeo, mat); p.scale.setScalar(size);
+                p.position.set(x, y + Math.random() * 2, z); p.castShadow = true; scene.add(p);
+                particles.push({ mesh: p, life: 1.0, velocity: new THREE.Vector3((Math.random()-0.5)*0.8, Math.random()*0.6, (Math.random()-0.5)*0.8), isDust: false, baseSize: size });
+            }
+        }
+
+        function createDust(x, z) {
+            const inPond = ponds.some(p => Math.sqrt((x - p.x)**2 + (z - p.z)**2) < p.radius);
+            const mat = new THREE.MeshBasicMaterial({ color: inPond ? 0xb3e5fc : 0x8a9468, transparent: true, opacity: inPond ? 0.6 : 0.25 });
+            for (let i = 0; i < 4; i++) {
+                const size = inPond ? 0.4 + Math.random() * 0.5 : 0.6 + Math.random() * 0.8; 
+                const p = new THREE.Mesh(sharedDustGeo, mat); p.scale.setScalar(size);
+                p.position.set(x + (Math.random()-0.5)*2.5, -2.4, z + (Math.random()-0.5)*2.5); scene.add(p);
+                particles.push({ mesh: p, life: 1.0, velocity: new THREE.Vector3((Math.random()-0.5)*0.15, inPond ? Math.random()*0.1 : 0.01, (Math.random()-0.5)*0.15), isDust: true, baseSize: size, material: mat });
+            }
+        }
+
+        function createFootprint(x, z, angle) {
+            const mat = footprintMat.clone(); const mesh = new THREE.Mesh(footprintGeo, mat);
+            mesh.position.set(x, -2.48 + (Math.random() * 0.01), z); mesh.rotation.x = -Math.PI / 2; mesh.scale.set(1.0, 1.3, 1.0); mesh.rotation.z = -angle;
+            scene.add(mesh); footprints.push({ mesh: mesh, mat: mat, life: 1.0 });
+        }
+
+        window.enterViewMode = () => { viewMode = true; document.getElementById('overlay').classList.add('hidden'); document.getElementById('exit-view-mode').classList.remove('hidden'); controls.autoRotate = true; controls.enabled = true; };
+        window.exitViewMode = () => { viewMode = false; controls.autoRotate = false; document.getElementById('overlay').classList.remove('hidden'); document.getElementById('exit-view-mode').classList.add('hidden'); elephant.position.set(0, 1, 0); };
+
+        function onWindowResize() { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = Date.now() * 0.001; 
+            if (gameActive) {
+                const inPond = ponds.some(p => Math.sqrt((elephant.position.x-p.x)**2+(elephant.position.z-p.z)**2) < p.radius);
+                const pSM = inPond ? 0.35 : 1.0; 
+                let tMS = ((keys.w || keys.ArrowUp) ? 0.45 : (keys.s || keys.ArrowDown) ? -0.18 : 0);
+                let tRS = ((keys.a || keys.ArrowLeft) ? 0.03 : (keys.d || keys.ArrowRight) ? -0.03 : 0);
+                if (joystickActive) {
+                    tMS = Math.max(tMS, -joystickValues.y * 0.45);
+                    tRS = Math.max(tRS, -joystickValues.x * 0.03);
+                    if (joystickValues.y > 0) tMS = -joystickValues.y * 0.18;
+                    if (joystickValues.x > 0) tRS = -joystickValues.x * 0.03;
+                }
+                tMS *= pSM; tRS *= (inPond ? 0.6 : 1.0);
+                moveSpeed += (tMS - moveSpeed) * 0.05; rotationSpeed += (tRS - rotationSpeed) * 0.05;
+                if (Math.abs(moveSpeed) > 0.005 || Math.abs(rotationSpeed) > 0.005) {
+                    elephant.rotation.y += rotationSpeed; elephant.translateX(moveSpeed); handleCollision();
+                    walkTime += (Math.abs(moveSpeed) * 0.45 + Math.abs(rotationSpeed) * 0.35);
+                    if (Math.floor(walkTime / Math.PI) !== Math.floor(lastStepPhase / Math.PI)) playSound('step');
+                    lastStepPhase = walkTime;
+                }
+            } else if (!viewMode) { elephant.rotation.y += 0.008; walkTime += 0.02; }
+
+            // --- Updated Leg Animation with Smooth Knee Movement ---
+            legGroups.forEach((leg, i) => {
+                const offset = ((i === 0 || i === 3) ? 0 : Math.PI);
+                const phase = walkTime - offset;
+                
+                // Thigh rotation (swing)
+                const swing = Math.sin(phase) * 0.45;
+                leg.root.rotation.z = swing;
+                
+                // Lift (Vertical movement)
+                const liftPhase = Math.cos(phase + Math.PI/2);
+                const lift = liftPhase > 0 ? liftPhase : 0;
+                leg.root.position.y = LEG_ROOT_Y + lift * 0.6;
+                
+                // Smooth Knee Rotation (IK-like)
+                // When swinging forward and lifting, the knee should bend more
+                const kneeBend = liftPhase > 0 ? liftPhase * 0.6 : Math.sin(phase) * 0.2;
+                leg.knee.rotation.z = -kneeBend; // Counter-rotate knee for natural look
+                
+                // Ankle rotation to keep foot flat
+                leg.ankle.rotation.z = -swing + kneeBend;
+
+                if (lift > 0.05) leg.wasLifted = true;
+                else if (lift === 0 && leg.wasLifted) {
+                    leg.wasLifted = false;
+                    if (Math.abs(moveSpeed) > 0.01 || Math.abs(rotationSpeed) > 0.01) {
+                        const wp = new THREE.Vector3(); leg.root.getWorldPosition(wp); 
+                        createDust(wp.x, wp.z); createFootprint(wp.x, wp.z, elephant.rotation.y);
+                    }
+                }
+            });
+
+            elephant.position.y = 1.0 - Math.abs(Math.sin(walkTime * 2)) * 0.12;
+            earL.rotation.y = -Math.PI / 8 + Math.sin(time * 1.5) * 0.1; earR.rotation.y = Math.PI / 8 - Math.sin(time * 1.5) * 0.1;
+            trunkSegments.forEach((seg, i) => seg.rotation.z = Math.sin(time * 1.2 - i * 0.2) * 0.1);
+
+            zebras.forEach((z) => {
+                if (z.isHit) {
+                    z.group.position.add(z.vel); z.vel.y -= 0.02; z.group.rotation.x += 0.1;
+                    if (z.group.position.y < -2.5) { z.group.position.y = -2.5; z.vel.set(0, 0, 0); z.fadeStarted = true; }
+                    if (z.fadeStarted) { z.life -= 0.01; z.materials.forEach(m => m.opacity = Math.max(0, z.life)); }
+                    return;
+                }
+                z.stateTimer -= 0.016;
+                const dist = Math.sqrt((elephant.position.x-z.group.position.x)**2+(elephant.position.z-z.group.position.z)**2);
+                if (dist < 30) { z.state = 'flee'; z.targetAngle = Math.atan2(z.group.position.z-elephant.position.z, z.group.position.x-elephant.position.x); z.speed = 0.25; }
+                else if (z.stateTimer <= 0) { z.state = Math.random() > 0.4 ? 'walk' : 'idle'; z.stateTimer = 2 + Math.random()*4; z.targetAngle = z.group.rotation.y + (Math.random()-0.5)*Math.PI; z.speed = z.state === 'walk' ? 0.05 : 0; }
+                let diff = z.targetAngle - z.group.rotation.y;
+                while (diff < -Math.PI) diff += Math.PI * 2; while (diff > Math.PI) diff -= Math.PI * 2;
+                z.group.rotation.y += diff * 0.05;
+                if (z.speed > 0) {
+                    z.group.translateX(z.speed); z.walkTime += z.speed * 3;
+                    z.legs.forEach((leg, i) => { leg.root.rotation.z = Math.sin(z.walkTime + ((i === 1 || i === 2) ? Math.PI : 0)) * 0.6; });
+                }
+            });
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i]; p.life -= p.isDust ? 0.01 : 0.02;
+                p.mesh.position.add(p.velocity); 
+                if (p.isDust) p.mesh.scale.setScalar(p.baseSize * (1 + (1 - p.life) * 2) * p.life);
+                else { p.velocity.y -= 0.01; p.mesh.scale.setScalar(p.baseSize * p.life); }
+                if (p.life <= 0) { scene.remove(p.mesh); particles.splice(i, 1); }
+            }
+
+            for (let i = footprints.length - 1; i >= 0; i--) {
+                const fp = footprints[i]; fp.life -= 0.003;
+                if (fp.life <= 0) { scene.remove(fp.mesh); footprints.splice(i, 1); } else fp.mat.opacity = fp.life * 0.6;
+            }
+
+            if (elephant) { 
+                dirLight.position.set(elephant.position.x + 30, elephant.position.y + 60, elephant.position.z + 30); 
+                dirLight.target.position.copy(elephant.position); 
+            }
+            if (gameActive) {
+                const co = new THREE.Vector3(-25, 15, 0).applyQuaternion(elephant.quaternion); camera.position.lerp(elephant.position.clone().add(co), 0.05);
+                controls.target.lerp(new THREE.Vector3(elephant.position.x, elephant.position.y + 2, elephant.position.z), 0.1);
+            }
+            controls.update();
+            renderer.clear();
+            renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+            renderer.render(scene, camera);
+            if (gameActive) {
+                const container = document.getElementById('minimap-container');
+                const rect = container.getBoundingClientRect();
+                const mSize = rect.width;
+                const mX = rect.left;
+                const mY = window.innerHeight - rect.bottom; 
+                mapCamera.position.x = elephant.position.x;
+                mapCamera.position.z = elephant.position.z;
+                playerMarker.position.set(elephant.position.x, 20, elephant.position.z);
+                playerMarker.rotation.y = elephant.rotation.y - Math.PI/2; 
+                playerMarker.visible = true; 
+                renderer.setScissorTest(true);
+                renderer.setScissor(mX, mY, mSize, mSize);
+                renderer.setViewport(mX, mY, mSize, mSize);
+                renderer.render(scene, mapCamera);
+                playerMarker.visible = false;
+                renderer.setScissorTest(false);
+            }
+        }
+
+        function createZebra() {
+            const zebraGroup = new THREE.Group();
+            const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#1a1a1a'; ctx.fillRect(0, 0, 128, 128);
+            ctx.fillStyle = '#ffffff'; 
+            for(let i=0; i<30; i++) {
+                ctx.beginPath();
+                const x = Math.random() * 128; const w = 2 + Math.random() * 4; 
+                ctx.ellipse(x, 64, w, 100, (Math.random()-0.5)*0.15, 0, Math.PI*2);
+                ctx.fill();
+            }
+            const stripeTex = new THREE.CanvasTexture(canvas);
+            const zebraMat = new THREE.MeshStandardMaterial({ map: stripeTex, roughness: 0.8 });
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, 2.2, 12), zebraMat);
+            body.rotation.z = Math.PI / 2; body.position.y = 1.8; zebraGroup.add(body);
+            const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.6, 1.2, 12), zebraMat);
+            neck.position.set(1.2, 2.4, 0); neck.rotation.z = -Math.PI/4; zebraGroup.add(neck);
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.6, 0.5), zebraMat);
+            head.position.set(1.8, 2.8, 0); zebraGroup.add(head);
+            const legs = [];
+            const legGeo = new THREE.CylinderGeometry(0.15, 0.1, 1.4, 8);
+            [[-0.8, 0.4], [-0.8, -0.4], [0.8, 0.4], [0.8, -0.4]].forEach(p => {
+                const root = new THREE.Group(); root.position.set(p[0], 1.4, p[1]);
+                const mesh = new THREE.Mesh(legGeo, zebraMat); mesh.position.y = -0.7; root.add(mesh); zebraGroup.add(root); legs.push({ root });
+            });
+            zebraGroup.scale.set(1.2, 1.2, 1.2);
+            return { 
+                group: zebraGroup, legs: legs, materials: [zebraMat], 
+                walkTime: Math.random()*10, speed: 0, targetAngle: Math.random()*Math.PI*2, 
+                state: 'idle', stateTimer: 0, isHit: false, life: 1.0, fadeStarted: false, scale: 1.2 
+            };
+        }
+
+        init();
+    </script>
+</body>
+</html>
